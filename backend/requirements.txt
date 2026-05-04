@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg2-binary
+mediapipe
+Pillow
+pydantic
+pydantic-settings
+python-multipart
