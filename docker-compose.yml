@@ -1,35 +1,47 @@
 services:
+
+  # ── Postgres ──────────────────────────────────────────────────────────────
+  # alpine image keeps it small; init.sql runs automatically on first boot
+  # because it's mounted into docker-entrypoint-initdb.d/.
   db:
     image: postgres:15-alpine
     container_name: visobox_db
     environment:
-      POSTGRES_USER: user
+      POSTGRES_USER:     user
       POSTGRES_PASSWORD: password
-      POSTGRES_DB: face_detection_db
+      POSTGRES_DB:       face_detection_db
     ports:
-      - "5432:5432"
+      - "5432:5432"   # expose for local psql / DB clients like DBeaver
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql/data   # data survives container restarts
       - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
 
+  # ── FastAPI backend ───────────────────────────────────────────────────────
+  # depends_on: db means Docker starts db first, but doesn't wait for it to be
+  # *ready* — the app's init_db() handles "table already exists" gracefully.
   backend:
     build: ./backend
     container_name: visobox_backend
     volumes:
-      - ./backend:/app
+      - ./backend:/app   # live-reload: code changes reflect without rebuilding
     ports:
       - "8000:8000"
     environment:
       DATABASE_URL: postgresql://user:password@db:5432/face_detection_db
+      ALLOWED_ORIGINS: http://localhost:3000
     depends_on:
       - db
 
+  # ── React frontend ────────────────────────────────────────────────────────
+  # WDS_SOCKET_PORT=0 tells CRA's dev server not to open a second WebSocket
+  # for hot reload — that conflicts with our own /ws/stream endpoint.
   frontend:
     build: ./frontend
     container_name: visobox_frontend
     volumes:
-      - ./frontend:/app
-      - /app/node_modules
+      - ./frontend:/app          # source code changes hot-reload in the browser
+      - /app/node_modules        # anonymous volume keeps node_modules from being
+                                 # overwritten by the host-side volume mount above
     ports:
       - "3000:3000"
     environment:
@@ -38,4 +50,4 @@ services:
       - backend
 
 volumes:
-  postgres_data:
+  postgres_data:   # named volume so Postgres data isn't wiped on 'docker-compose down'

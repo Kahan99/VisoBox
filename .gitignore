@@ -2,18 +2,50 @@
 __pycache__/
 *.py[cod]
 *$py.class
+*.pyo
 .venv/
 venv/
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Environment / secrets — never commit these
+.env
+.env.local
+.env.production
+.env.staging
+*.env
 
 # Node
 node_modules/
-build/
-.env
-.env.local
+.next/
+frontend/build/
+frontend/dist/
 
-# OS
+# Docker
+.docker/
+postgres_data/
+
+# OS artifacts
 .DS_Store
 Thumbs.db
+desktop.ini
 
-# Docker volumes
-postgres_data/
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Pytest / coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Databases
+*.db
+*.sqlite3
+
+# Logs
+*.log

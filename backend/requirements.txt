@@ -2,8 +2,12 @@ fastapi
 uvicorn[standard]
 sqlalchemy
 psycopg2-binary
-mediapipe
+mediapipe==0.10.9
 Pillow
 pydantic
 pydantic-settings
 python-multipart
+# ── Test dependencies ──────────────────────────────────────────────────────
+pytest
+httpx
+pytest-asyncio

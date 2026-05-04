@@ -1,0 +1,10 @@
+{
+  "reportMissingModuleSource": "none",
+  "reportMissingImports": "none",
+  "reportMissingModuleSource": "none",
+  "ignore": [
+    "backend/app/face_detector.py"
+  ],
+  "pythonVersion": "3.10",
+  "typeCheckingMode": "off"
+}

@@ -1,57 +1,81 @@
+"""
+face_detector.py
+
+The actual AI bit. Everything else in the backend is plumbing —
+this is the function that does the real work.
+
+Pipeline: JPEG bytes → PIL image → NumPy array → MediaPipe → Pillow box → JPEG bytes.
+PIL instead of OpenCV means we don't need a display server in the container.
+"""
+
+import io
+import logging
+
 import mediapipe as mp
 import numpy as np
 from PIL import Image, ImageDraw
-import io
 
-# 1. Initialize MediaPipe Face Detection
-# model_selection=0 is for short-range (within 2 meters), perfect for webcams.
-mp_face_detection = mp.solutions.face_detection
-face_detection = mp_face_detection.FaceDetection(model_selection=0, min_detection_confidence=0.5)
+from .config import MEDIAPIPE_MIN_CONFIDENCE, MEDIAPIPE_MODEL_SELECTION
 
-def detect_faces(image_bytes: bytes):
+logger = logging.getLogger(__name__)
+
+# Spin MediaPipe up once when the module loads, not on every frame.
+# Loading the model takes ~200ms — doing it per-frame would cap us at 5 fps.
+_mp_face   = mp.solutions.face_detection
+_detector  = _mp_face.FaceDetection(
+    model_selection=MEDIAPIPE_MODEL_SELECTION,
+    min_detection_confidence=MEDIAPIPE_MIN_CONFIDENCE,
+)
+
+
+def detect_faces(image_bytes: bytes) -> tuple[bytes, list[dict]]:
     """
-    Takes raw image bytes, detects faces, draws a rectangle, 
-    and returns the new image and the coordinates.
+    Runs face detection on a single JPEG frame and draws lime-green boxes around every face.
+
+    Returns:
+        - annotated JPEG as raw bytes (ready to base64-encode and send over WebSocket)
+        - list of dicts, one per face: {x, y, width, height, confidence}
+
+    Raises ValueError if the bytes can't be decoded — lets the caller decide
+    whether to 400 the client or just log and skip.
+    Confidence below MEDIAPIPE_MIN_CONFIDENCE (default 0.5) is filtered out
+    by MediaPipe before we ever see it.
     """
-    # 2. Convert raw bytes into a PIL Image
-    image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    try:
+        image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    except Exception as exc:
+        raise ValueError(f"couldn't decode frame — corrupt or empty data: {exc}") from exc
+
     width, height = image.size
-    
-    # 3. Convert PIL Image to a format MediaPipe understands (Numpy array)
+
+    # MediaPipe wants a NumPy array — PIL Image doesn't work directly
     image_np = np.array(image)
-    
-    # 4. Ask the AI to find faces
-    results = face_detection.process(image_np)
-    
-    detections_data = []
-    
+    results  = _detector.process(image_np)
+
+    detections: list[dict] = []
+
     if results.detections:
-        # Create a "Draw" object so we can scribble on our image
         draw = ImageDraw.Draw(image)
-        
+
         for detection in results.detections:
-            # MediaPipe gives us coordinates in percentages (0.0 to 1.0)
-            # We need to convert these to actual pixels.
             bbox = detection.location_data.relative_bounding_box
-            
-            x = int(bbox.xmin * width)
-            y = int(bbox.ymin * height)
-            w = int(bbox.width * width)
+
+            # MediaPipe gives us fractions (0.0–1.0), not pixels.
+            # Multiply by the actual image size to get real pixel coords.
+            x = int(bbox.xmin  * width)
+            y = int(bbox.ymin  * height)
+            w = int(bbox.width  * width)
             h = int(bbox.height * height)
-            
-            # Save the detection info for our database later
-            detections_data.append({
+
+            detections.append({
                 "x": x, "y": y, "width": w, "height": h,
-                "confidence": float(detection.score[0])
+                "confidence": float(detection.score[0]),
             })
-            
-            # 5. Draw the rectangle (The ROI)
-            # [left, top, right, bottom]
+
+            # PIL draws the rectangle — no cv2.rectangle needed here
             draw.rectangle([x, y, x + w, y + h], outline="lime", width=5)
-            
-    # 6. Turn the image back into bytes so we can send it over the internet
-    img_byte_arr = io.BytesIO()
-    image.save(img_byte_arr, format='JPEG')
-    processed_image_bytes = img_byte_arr.getvalue()
-    
-    return processed_image_bytes, detections_data
+
+    # Encode back to JPEG so it's safe to shove through a WebSocket
+    buf = io.BytesIO()
+    image.save(buf, format="JPEG")
+    return buf.getvalue(), detections

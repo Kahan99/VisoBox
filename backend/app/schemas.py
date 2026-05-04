@@ -1,21 +1,36 @@
-from pydantic import BaseModel
+"""
+schemas.py
+
+Pydantic shapes for what goes in and out of the API.
+Keeping these separate from models.py means the DB schema and the API
+contract can evolve independently — they don't have to stay in sync forever.
+"""
+
 from datetime import datetime
-from typing import Optional
 
-# This schema is used when we are SENDING data to the database
+from pydantic import BaseModel, ConfigDict
+
+
 class ROICreate(BaseModel):
-    frame_number: int
-    x: float
-    y: float
-    width: float
-    height: float
-    confidence: float
+    """What the caller must supply when saving a detection — all fields required."""
 
-# This schema is used when we are READING data back from the database
+    frame_number: int
+    x:            float
+    y:            float
+    width:        float
+    height:       float
+    confidence:   float
+
+
 class ROI(ROICreate):
-    id: int
+    """
+    What the API returns when reading a stored detection.
+    Extends ROICreate with the two fields Postgres fills in automatically.
+    from_attributes=True lets Pydantic read straight off a SQLAlchemy row object
+    without needing a manual .dict() conversion.
+    """
+
+    id:          int
     detected_at: datetime
 
-    class Config:
-        # This allows Pydantic to read data from SQLAlchemy models
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
